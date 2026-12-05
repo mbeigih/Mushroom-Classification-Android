@@ -1,0 +1,517 @@
+﻿Build1=Default,b4a.example
+File1=AdaBoost_Mushroom.json
+File2=ann_mushroom.json
+File3=Layout.bal
+File4=RF_Mushroom.json
+File5=SVM_Mushroom.json
+File6=xgboost_mushroom.json
+FileGroup1=Default Group
+FileGroup2=Default Group
+FileGroup3=Default Group
+FileGroup4=Default Group
+FileGroup5=Default Group
+FileGroup6=Default Group
+Group=Default Group
+Library1=core
+Library2=xui
+Library3=json
+ManifestCode='This code will be applied to the manifest file during compilation.~\n~'You do not need to modify it in most cases.~\n~'See this link for for more information: https://www.b4x.com/forum/showthread.php?p=78136~\n~AddManifestText(~\n~<uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>~\n~<supports-screens android:largeScreens="true" ~\n~    android:normalScreens="true" ~\n~    android:smallScreens="true" ~\n~    android:anyDensity="true"/>)~\n~SetApplicationAttribute(android:icon, "@drawable/icon")~\n~SetApplicationAttribute(android:label, "$LABEL$")~\n~CreateResourceFromFile(Macro, Themes.LightTheme)~\n~'End of default text.~\n~
+Module1=AdaBoostModel
+Module2=ANNModel
+Module3=RFModel
+Module4=SVMModel
+Module5=XGBoostModel
+NumberOfFiles=6
+NumberOfLibraries=3
+NumberOfModules=5
+Version=13.3
+@EndOfDesignText@
+#Region Project Attributes
+    #ApplicationLabel: Mushroom Classification
+    #VersionCode: 1
+    #VersionName: 1.0
+    #SupportedOrientations: portrait
+    #CanInstallToExternalStorage: False
+#End Region
+
+Sub Process_Globals
+End Sub
+
+Sub Globals
+
+	Private sv As ScrollView
+	Private btnPredict As Button
+	Private lblResult As Label
+
+	Private FeatureNames() As String
+	Private FeatureOptions() As String
+	Private Selected(22) As String
+
+	Private ContentHeight As Int
+
+	Private XGBLoaded As Boolean
+	Private AdaLoaded As Boolean
+	Private ANNLoaded As Boolean
+	Private RFLoaded As Boolean
+	Private SVMLoaded As Boolean
+
+End Sub
+
+Sub Activity_Create(FirstTime As Boolean)
+
+	Activity.Title = "Mushroom Classification"
+	Activity.Color = Colors.White
+
+	InitializeFeatures
+	CreateInterface
+	LoadAllModels
+	
+	
+	
+
+End Sub
+
+'========================================================
+' 1. INITIALIZE 22 FEATURES AND THEIR CATEGORIES
+'========================================================
+
+Sub InitializeFeatures
+
+	FeatureNames = Array As String( _
+        "Cap Shape", _
+        "Cap Surface", _
+        "Cap Color", _
+        "Bruises", _
+        "Odor", _
+        "Gill Attachment", _
+        "Gill Spacing", _
+        "Gill Size", _
+        "Gill Color", _
+        "Stalk Shape", _
+        "Stalk Root", _
+        "Stalk Surface Above Ring", _
+        "Stalk Surface Below Ring", _
+        "Stalk Color Above Ring", _
+        "Stalk Color Below Ring", _
+        "Veil Type", _
+        "Veil Color", _
+        "Ring Number", _
+        "Ring Type", _
+        "Spore Print Color", _
+        "Population", _
+        "Habitat")
+
+	FeatureOptions = Array As String( _
+        "b:Bell,c:Conical,x:Convex,f:Flat,k:Knobbed,s:Sunken", _
+        "f:Fibrous,g:Grooves,y:Scaly,s:Smooth", _
+        "n:Brown,b:Buff,c:Cinnamon,g:Gray,r:Green,p:Pink,u:Purple,e:Red,w:White,y:Yellow", _
+        "t:Bruises,f:No Bruises", _
+        "a:Almond,l:Anise,c:Creosote,y:Fishy,f:Foul,m:Musty,n:None,p:Pungent,s:Spicy", _
+        "a:Attached,d:Descending,f:Free,n:Notched", _
+        "c:Close,w:Crowded,d:Distant", _
+        "b:Broad,n:Narrow", _
+        "k:Black,n:Brown,b:Buff,h:Chocolate,g:Gray,r:Green,o:Orange,p:Pink,u:Purple,e:Red,w:White,y:Yellow", _
+        "e:Enlarging,t:Tapering", _
+        "b:Bulbous,c:Club,u:Cup,e:Equal,z:Rhizomorphs,r:Rooted,?:Missing", _
+        "f:Fibrous,y:Scaly,k:Silky,s:Smooth", _
+        "f:Fibrous,y:Scaly,k:Silky,s:Smooth", _
+        "n:Brown,b:Buff,c:Cinnamon,g:Gray,o:Orange,p:Pink,e:Red,w:White,y:Yellow", _
+        "n:Brown,b:Buff,c:Cinnamon,g:Gray,o:Orange,p:Pink,e:Red,w:White,y:Yellow", _
+        "p:Partial,u:Universal", _
+        "n:Brown,o:Orange,w:White,y:Yellow", _
+        "n:None,o:One,t:Two", _
+        "c:Cobwebby,e:Evanescent,f:Flaring,l:Large,n:None,p:Pendant,s:Sheathing,z:Zone", _
+        "k:Black,n:Brown,b:Buff,h:Chocolate,r:Green,o:Orange,u:Purple,w:White,y:Yellow", _
+        "a:Abundant,c:Clustered,n:Numerous,s:Scattered,v:Several,y:Solitary", _
+        "g:Grasses,l:Leaves,m:Meadows,p:Paths,u:Urban,w:Waste,d:Woods")
+
+End Sub
+
+'========================================================
+' 2. CREATE USER INTERFACE
+'========================================================
+
+Sub CreateInterface
+
+	sv.Initialize(0)
+	Activity.AddView(sv, 0, 0, Activity.Width, Activity.Height - 105dip)
+
+	Dim y As Int = 10dip
+
+	For i = 0 To 21
+
+		' Feature title
+		Dim lbl As Label
+		lbl.Initialize("")
+
+		lbl.Text = (i + 1) & ". " & FeatureNames(i)
+		lbl.TextColor = Colors.RGB(20, 70, 120)
+		lbl.TextSize = 17
+		lbl.Typeface = Typeface.DEFAULT_BOLD
+
+		sv.Panel.AddView(lbl, 10dip, y, sv.Width - 20dip, 35dip)
+
+		y = y + 35dip
+
+		' Options for current feature
+		Dim Options() As String
+		Options = Regex.Split(",", FeatureOptions(i))
+
+		' Create a separate panel for each feature
+		Dim FeaturePanel As Panel
+		FeaturePanel.Initialize("")
+
+		sv.Panel.AddView(FeaturePanel, 5dip, y, _
+            sv.Width - 10dip, 38dip * Options.Length)
+
+		' Create RadioButtons for this feature
+		For j = 0 To Options.Length - 1
+
+			Dim Parts() As String
+			Parts = Regex.Split(":", Options(j))
+
+			Dim rb As RadioButton
+			rb.Initialize("rb")
+
+			rb.Tag = i & "|" & Parts(0)
+			rb.Text = Parts(0) & " - " & Parts(1)
+			rb.TextSize = 14
+
+			If j = 0 Then
+				rb.Checked = True
+				Selected(i) = Parts(0)
+			Else
+				rb.Checked = False
+			End If
+
+			' IMPORTANT:
+			' Each RadioButton is added only once.
+			FeaturePanel.AddView(rb, 5dip, _
+                j * 38dip, FeaturePanel.Width - 10dip, 38dip)
+
+		Next
+
+		y = y + 38dip * Options.Length
+		y = y + 12dip
+
+	Next
+
+	ContentHeight = y + 10dip
+	sv.Panel.Height = ContentHeight
+
+	' Result label
+	lblResult.Initialize("")
+	lblResult.Text = "Select all 22 features"
+	lblResult.TextColor = Colors.Blue
+	lblResult.TextSize = 14
+	lblResult.Gravity = Gravity.CENTER
+
+	Activity.AddView(lblResult, 5dip, _
+        Activity.Height - 98dip, Activity.Width - 10dip, 35dip)
+
+	' Prediction button
+	btnPredict.Initialize("btnPredict")
+	btnPredict.Text = "PREDICT MUSHROOM CLASS"
+	btnPredict.TextSize = 16
+	btnPredict.Color = Colors.RGB(25, 110, 75)
+	btnPredict.TextColor = Colors.White
+
+	Activity.AddView(btnPredict, 10dip, _
+        Activity.Height - 55dip, Activity.Width - 20dip, 45dip)
+
+End Sub
+
+'========================================================
+' 3. RADIO BUTTON EVENT
+'========================================================
+
+Sub rb_CheckedChange(Checked As Boolean)
+
+	If Checked = False Then Return
+
+	Dim rb As RadioButton = Sender
+	Dim TagText As String = rb.Tag
+
+	Dim Parts() As String
+	Parts = Regex.Split("\|", TagText)
+
+	Dim FeatureIndex As Int = Parts(0)
+	Dim FeatureValue As String = Parts(1)
+
+	Selected(FeatureIndex) = FeatureValue
+
+End Sub
+
+'========================================================
+' 4. PREDICTION BUTTON
+'========================================================
+
+Sub btnPredict_Click
+
+	'-----------------------------------
+	' 1. Collect 22 input features
+	'-----------------------------------
+
+	Dim InputValues As List
+	InputValues.Initialize
+
+	For i = 0 To 21
+
+		If Selected(i) = "" Then
+			lblResult.Text = "Please select all 22 features."
+			Return
+		End If
+
+		InputValues.Add(Selected(i))
+
+	Next
+
+	'-----------------------------------
+	' 2. Start prediction
+	'-----------------------------------
+
+	Dim Result As StringBuilder
+	Result.Initialize
+
+	Result.Append("MUSHROOM CLASSIFICATION")
+	Result.Append(CRLF)
+	Result.Append("==============================")
+	Result.Append(CRLF & CRLF)
+
+	'-----------------------------------
+	' 3. XGBoost
+	'-----------------------------------
+
+	If XGBLoaded Then
+
+		Dim XGBClass As Int
+		XGBClass = XGBoostModel.Predict(InputValues)
+
+		Result.Append("XGBoost").Append(CRLF)
+
+		If XGBClass >= 0 Then
+
+			Result.Append("Prediction: ")
+			Result.Append(XGBoostModel.GetPredictedLabel)
+			Result.Append(CRLF)
+
+			Result.Append("P(Edible): ")
+			Result.Append(NumberFormat( _
+                XGBoostModel.GetProbabilityEdible, 1, 4))
+			Result.Append(CRLF)
+
+			Result.Append("P(Poisonous): ")
+			Result.Append(NumberFormat( _
+                XGBoostModel.GetProbabilityPoisonous, 1, 4))
+
+		Else
+			Result.Append("Prediction failed")
+		End If
+
+		Result.Append(CRLF & CRLF)
+
+	Else
+		Result.Append("XGBoost: Model not loaded")
+		Result.Append(CRLF & CRLF)
+	End If
+
+	'-----------------------------------
+	' 4. AdaBoost
+	'-----------------------------------
+
+	If AdaLoaded Then
+
+		Dim AdaClass As Int
+		AdaClass = AdaBoostModel.Predict(InputValues)
+
+		Result.Append("AdaBoost").Append(CRLF)
+
+		If AdaClass >= 0 Then
+
+			Result.Append("Prediction: ")
+			Result.Append(AdaBoostModel.GetPredictedLabel)
+			Result.Append(CRLF)
+
+			Result.Append("P(Edible): ")
+			Result.Append(NumberFormat( _
+                AdaBoostModel.GetProbabilityEdible, 1, 4))
+			Result.Append(CRLF)
+
+			Result.Append("P(Poisonous): ")
+			Result.Append(NumberFormat( _
+                AdaBoostModel.GetProbabilityPoisonous, 1, 4))
+
+		Else
+			Result.Append("Prediction failed")
+		End If
+
+		Result.Append(CRLF & CRLF)
+
+	Else
+		Result.Append("AdaBoost: Model not loaded")
+		Result.Append(CRLF & CRLF)
+	End If
+
+	'-----------------------------------
+	' 5. ANN
+	'-----------------------------------
+
+	If ANNLoaded Then
+
+		Dim ANNClass As Int
+		ANNClass = ANNModel.Predict(InputValues)
+
+		Result.Append("Artificial Neural Network")
+		Result.Append(CRLF)
+
+		If ANNClass >= 0 Then
+
+			Result.Append("Prediction: ")
+			Result.Append(ANNModel.GetPredictedLabel)
+			Result.Append(CRLF)
+
+			Result.Append("P(Edible): ")
+			Result.Append(NumberFormat( _
+                ANNModel.GetProbabilityEdible, 1, 4))
+			Result.Append(CRLF)
+
+			Result.Append("P(Poisonous): ")
+			Result.Append(NumberFormat( _
+                ANNModel.GetProbabilityPoisonous, 1, 4))
+
+		Else
+			Result.Append("Prediction failed")
+		End If
+
+		Result.Append(CRLF & CRLF)
+
+	Else
+		Result.Append("ANN: Model not loaded")
+		Result.Append(CRLF & CRLF)
+	End If
+
+	'-----------------------------------
+	' 6. Random Forest
+	'-----------------------------------
+
+	If RFLoaded Then
+
+		Result.Append("Random Forest")
+		Result.Append(CRLF)
+
+		Result.Append(RFModel.Predict(InputValues))
+		Result.Append(CRLF & CRLF)
+
+	Else
+		Result.Append("Random Forest: Model not loaded")
+		Result.Append(CRLF & CRLF)
+	End If
+
+	'-----------------------------------
+	' 7. SVM
+	'-----------------------------------
+
+	If SVMLoaded Then
+
+		Result.Append("Support Vector Machine")
+		Result.Append(CRLF)
+
+		Result.Append(SVMModel.Predict(InputValues))
+		Result.Append(CRLF & CRLF)
+
+	Else
+		Result.Append("SVM: Model not loaded")
+		Result.Append(CRLF & CRLF)
+	End If
+
+	'-----------------------------------
+	' 8. Display all results
+	'-----------------------------------
+
+	Log(Result.ToString)
+
+	Msgbox2Async( _
+        Result.ToString, _
+        "Mushroom Prediction Results", _
+        "Close", "", "", Null, False)
+
+End Sub
+
+'========================================================
+' 5. LOAD ALL MACHINE LEARNING MODELS
+'========================================================
+
+Sub LoadAllModels
+
+	XGBLoaded = False
+	AdaLoaded = False
+	ANNLoaded = False
+	RFLoaded = False
+	SVMLoaded = False
+
+	'-----------------------------------
+	' XGBoost
+	'-----------------------------------
+
+	Try
+		XGBoostModel.Initialize
+		XGBLoaded = XGBoostModel.LoadModel("xgboost_mushroom.json")
+		Log("XGBoost loaded: " & XGBLoaded)
+
+	Catch
+		Log("XGBoost loading error: " & LastException.Message)
+	End Try
+
+	'-----------------------------------
+	' AdaBoost
+	'-----------------------------------
+
+	Try
+		AdaBoostModel.Initialize
+		AdaLoaded = AdaBoostModel.LoadModel("adaboost_mushroom.json")
+		Log("AdaBoost loaded: " & AdaLoaded)
+
+	Catch
+		Log("AdaBoost loading error: " & LastException.Message)
+	End Try
+
+	'-----------------------------------
+	' ANN
+	'-----------------------------------
+
+	Try
+		ANNModel.Initialize
+		ANNLoaded = ANNModel.LoadModel("ann_mushroom.json")
+		Log("ANN loaded: " & ANNLoaded)
+
+	Catch
+		Log("ANN loading error: " & LastException.Message)
+	End Try
+
+	'-----------------------------------
+	' Random Forest
+	'-----------------------------------
+
+	Try
+		RFModel.LoadModel(File.DirAssets, "rf_mushroom.json")
+		RFLoaded = True
+		Log("Random Forest loaded")
+
+	Catch
+		Log("RF loading error: " & LastException.Message)
+	End Try
+
+	'-----------------------------------
+	' SVM
+	'-----------------------------------
+
+	Try
+		SVMModel.LoadModel(File.DirAssets, "svm_mushroom.json")
+		SVMLoaded = True
+		Log("SVM loaded")
+
+	Catch
+		Log("SVM loading error: " & LastException.Message)
+	End Try
+
+End Sub
